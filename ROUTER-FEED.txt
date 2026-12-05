@@ -1,0 +1,21 @@
+# LuCI → APK Configuration → Custom Feeds (/etc/apk/repositories.d/customfeeds.list)
+https://xfree-cloud.duckdns.org/public.php/dav/files/GFqGBrf6giHzpZQ/packages.adb
+
+# Установщик (OpenWrt 25+: реестр+apk; 24: --use-tar или tar one-liner в README):
+# wget -O /tmp/install-from-cloud.sh "https://xfree-cloud.duckdns.org/public.php/dav/files/L982AaEEYAHYtTj/install-from-cloud.sh"
+# chmod +x /tmp/install-from-cloud.sh && sh /tmp/install-from-cloud.sh --menu
+
+# Test from router:
+#   wget -O /tmp/packages.adb "https://xfree-cloud.duckdns.org/public.php/dav/files/GFqGBrf6giHzpZQ/packages.adb"
+#   apk update
+#   apk add xfree-toolbox
+#   apk add luci-app-xfree-toolbox
+#   apk upgrade xfree-toolbox luci-app-xfree-toolbox
+
+# Index is signed when OPENWRT_SDK/private-key.pem exists at publish time.
+# On router: ci/deploy-router-registry.sh then apk update / apk add (both packages)
+
+# GitHub mirror (raw.githubusercontent; apk does not follow 30x):
+# https://raw.githubusercontent.com/XFree/xfree-toolbox-releases/main/packages.adb
+# wget -O /tmp/install-from-cloud.sh 'https://raw.githubusercontent.com/XFree/xfree-toolbox-releases/main/install-from-cloud.sh'
+# chmod +x /tmp/install-from-cloud.sh && sh /tmp/install-from-cloud.sh --menu
