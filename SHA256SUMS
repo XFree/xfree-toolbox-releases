@@ -1,0 +1,8 @@
+210b5b2ffe564a92ce252c433be8aaf6a240cace86e6104d630afe8b1ed1cb44  aarch64_cortex-a53/packages.adb
+ce22a521816c073e0cef6f8c8903e2b28700235cece5c9bb4c0df5585911f13b  x86_64/packages.adb
+90a49fa96d98fa60e45ada0bb373f41543ba2fb7baa148db4b8cd2e25179e961  aarch64_cortex-a53/xfree-singbox-lite-1.14.9-r1.apk
+9c7f54d11933ec4d35a22f73c9b9e8f81733dd82fab736e8cb66596c06bbc9b8  aarch64_cortex-a53/xfree-singbox-vless-1.14.9-r1.apk
+08293c31242d7e480e0813a4fb55623d49c16c8d082cefdcd51a7d194ccb1b31  aarch64_cortex-a53/xfree-singbox-vless-tun-1.14.9-r1.apk
+dcb0ffbe91d966610f0fe15854663582f3023847d0caa0de1f01f67af27eb9cd  x86_64/xfree-singbox-lite-1.14.9-r1.apk
+6e2143d46e312d200b684be76e633e8b0cb7bded15a6c471eb15fa9225ef3529  x86_64/xfree-singbox-vless-1.14.9-r1.apk
+ecdb99aaf52b06b3dab64ced28995f1dcb7d3f540acc6f62eeadf80bfcf556f2  x86_64/xfree-singbox-vless-tun-1.14.9-r1.apk
