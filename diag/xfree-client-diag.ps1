@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Клиентская диагностика сети для Windows (Fortnite / Discord Voice STUN / Epic API / конфликты / безопасная выжимка лога).
   Не требует установки Python, Go или сторонних .exe — работает на встроенном PowerShell 5.1+.
@@ -9,7 +9,7 @@
   powershell -ExecutionPolicy Bypass -File .\xfree-client-diag.ps1 -TargetIp 18.156.228.153 -TargetPort 9016
 #>
 param(
-  [string]$OutFile = (Join-Path ([Environment]::GetFolderPath('Desktop')) 'xfree-client-diag.json'),
+  [string]$OutFile = '',
   [string]$TargetIp = '',
   [int]$TargetPort = 0,
   [int]$StunCount = 5,
@@ -17,7 +17,38 @@ param(
 )
 
 $ErrorActionPreference = 'SilentlyContinue'
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+# Консольный вывод в UTF-8, чтобы кириллица не ломалась на русской и английской Windows (PowerShell 5.1)
+try {
+  [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+  $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+} catch {}
+try {
+  [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+} catch {}
+
+function Get-DefaultOutFile {
+  $desktop = ''
+  try { $desktop = [Environment]::GetFolderPath([Environment+SpecialFolder]::DesktopDirectory) } catch {}
+  if (-not $desktop) {
+    try { $desktop = [Environment]::GetFolderPath([Environment+SpecialFolder]::Desktop) } catch {}
+  }
+  if (-not $desktop -and $env:USERPROFILE) {
+    $candidate = Join-Path $env:USERPROFILE 'Desktop'
+    if (Test-Path -LiteralPath $candidate) { $desktop = $candidate }
+  }
+  if (-not $desktop) {
+    $desktop = $env:TEMP
+  }
+  return (Join-Path $desktop 'xfree-client-diag.json')
+}
+
+function Get-FortniteLogPath {
+  $localApp = ''
+  try { $localApp = [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData) } catch {}
+  if (-not $localApp) { $localApp = $env:LOCALAPPDATA }
+  if (-not $localApp) { return '' }
+  return (Join-Path $localApp 'FortniteGame\Saved\Logs\FortniteGame.log')
+}
 
 function Redact-LogLine {
   param([string]$Line)
@@ -27,6 +58,8 @@ function Redact-LogLine {
   $s = $s -replace 'eg1~[A-Za-z0-9._\-]+', 'eg1~[REDACTED]'
   $s = $s -replace 'eyJ[A-Za-z0-9._\-]+', 'eyJ[REDACTED]'
   $s = $s -replace '(?i)(AccountId|PUID|epic_account_id|UserId)\s*([=:])\s*[0-9a-f]{16,64}', '$1$2[REDACTED]'
+  $s = $s -replace '(?i)(UniqueId\s*:\s*MCP:)[0-9a-f]{16,64}', '$1[REDACTED]'
+  $s = $s -replace '(?i)\bMCP:[0-9a-f]{16,64}\b', 'MCP:[REDACTED]'
   $s = $s -replace '(?i)C:\\Users\\[^\\\/\s"]+', 'C:\Users\[USER]'
   return $s
 }
@@ -255,15 +288,19 @@ $httpTests = @(
 
 # 5. Безопасная выжимка FortniteGame.log
 Write-Host '[3/4] Поиск и безопасная выжимка FortniteGame.log...'
-$logPath = Join-Path $env:LOCALAPPDATA 'FortniteGame\Saved\Logs\FortniteGame.log'
-$logFound = Test-Path $logPath
+$logPath = Get-FortniteLogPath
+$logFound = ($logPath -ne '') -and (Test-Path -LiteralPath $logPath)
 $logErrors = @()
 $gameEndpoints = @()
 $epSeen = @{}
 
 if ($logFound) {
-  $lines = Get-Content -Path $logPath -Tail 4000 -ErrorAction SilentlyContinue
+  $lines = Get-Content -LiteralPath $logPath -Tail 4000 -Encoding UTF8 -ErrorAction SilentlyContinue
   foreach ($ln in $lines) {
+    # Пропускаем шум видеоплеера лобби без реальных сетевых отказов
+    if ($ln -match 'LogElectraPlayer:' -and $ln -notmatch '(Http4xx|Http5xx|ConnFailures)=[1-9]|Timeouts=[1-9]') {
+      continue
+    }
     if ($ln -match '(\b[0-9]{1,3}(?:\.[0-9]{1,3}){3}):(9[0-9]{3}|15[0-9]{3}|5222|5795|6250)\b') {
       $epKey = $Matches[1] + ':' + $Matches[2]
       if (-not $epSeen.ContainsKey($epKey)) {
@@ -271,7 +308,7 @@ if ($logFound) {
         $gameEndpoints += [ordered]@{ ip = $Matches[1]; port = [int]$Matches[2]; raw = $epKey }
       }
     }
-    if ($ln -match 'NetConnection|UNetConnection|Connect failed|MatchmakingError|Timeout|Error.*Match|qosping|ds\.on\.epicgames\.com|qstv\.on\.epicgames\.com|cosmo\.fdeb|fortnite-storage-live') {
+    if ($ln -match 'NetConnection|UNetConnection|Connect failed|MatchmakingError|flow_failed|Timeout|Error.*Match|qosping|ds\.on\.epicgames\.com|qstv\.on\.epicgames\.com|cosmo\.fdeb|fortnite-storage-live|LogEpicMediaMetadataResolver: Error') {
       $logErrors += (Redact-LogLine -Line $ln)
     }
   }
@@ -302,8 +339,23 @@ $report = [ordered]@{
   udpBurst = $udpBurst
 }
 
+if (-not $OutFile) {
+  $OutFile = Get-DefaultOutFile
+}
+
 $json = $report | ConvertTo-Json -Depth 6
-[System.IO.File]::WriteAllText($OutFile, $json, [System.Text.UTF8Encoding]::new($false))
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+try {
+  $outDir = Split-Path -Parent $OutFile
+  if ($outDir -and -not (Test-Path -LiteralPath $outDir)) {
+    New-Item -ItemType Directory -Path $outDir -Force -ErrorAction Stop | Out-Null
+  }
+  [System.IO.File]::WriteAllText($OutFile, $json, $utf8NoBom)
+} catch {
+  Write-Host ("ОШИБКА сохранения отчёта в '{0}': {1}" -f $OutFile, $_.Exception.Message) -ForegroundColor Red
+  Write-Host 'Попробуйте указать путь явно: -OutFile "$env:TEMP\xfree-client-diag.json"' -ForegroundColor Yellow
+  exit 1
+}
 
 Write-Host ''
 Write-Host "Готово! Отчёт сохранён: $OutFile" -ForegroundColor Green

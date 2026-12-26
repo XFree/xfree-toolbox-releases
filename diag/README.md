@@ -13,41 +13,47 @@
 
 ## Быстрый запуск (одной командой)
 
-После воспроизведения проблемы (например, ошибки `#5` в Fortnite) откройте PowerShell и выполните:
+Команда работает одинаково на русской и английской Windows 10/11 (включая OneDrive-перенаправление «Рабочего стола», пробелы и кириллицу в имени пользователя). После воспроизведения проблемы (например, ошибки `#5` в Fortnite) откройте PowerShell и выполните:
 
 ```powershell
-Invoke-WebRequest "https://raw.githubusercontent.com/XFree/xfree-toolbox-releases/main/diag/xfree-client-diag.ps1" -OutFile "$env:USERPROFILE\Desktop\xfree-client-diag.ps1"; powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\Desktop\xfree-client-diag.ps1"
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; $p = Join-Path $env:TEMP 'xfree-client-diag.ps1'; Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/XFree/xfree-toolbox-releases/main/diag/xfree-client-diag.ps1' -OutFile $p; powershell -NoProfile -ExecutionPolicy Bypass -File $p
 ```
 
-На Рабочем столе появится файл **`xfree-client-diag.json`** — передайте его для разбора.
+Отчёт **`xfree-client-diag.json`** сохранится на ваш реальный Рабочий стол (`[Environment]::GetFolderPath('DesktopDirectory')`), а полный путь будет выведен зелёной строкой в конце — передайте этот файл для разбора.
+
+> **Примечание о кодировке:** скрипт `xfree-client-diag.ps1` опубликован в **UTF-8 с BOM** и окончаниями строк CRLF, поэтому PowerShell 5.1 корректно читает кириллицу без ошибок парсинга как на русской, так и на английской Windows.
 
 ## Ручной запуск
 
-1. Скачайте [xfree-client-diag.ps1](https://raw.githubusercontent.com/XFree/xfree-toolbox-releases/main/diag/xfree-client-diag.ps1) (например, на Рабочий стол).
-2. После воспроизведения проблемы откройте PowerShell и выполните:
+1. Скачайте [xfree-client-diag.ps1](https://raw.githubusercontent.com/XFree/xfree-toolbox-releases/main/diag/xfree-client-diag.ps1) в любую папку (например, в «Загрузки» или на «Рабочий стол»).
+2. Откройте PowerShell в этой папке (или укажите полный путь до файла) и выполните:
    ```powershell
-   powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\Desktop\xfree-client-diag.ps1"
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\xfree-client-diag.ps1
    ```
-3. Отправьте полученный файл **`xfree-client-diag.json`** с Рабочего стола для разбора.
+   Если сохранили файл на Рабочий стол, на любой локали Windows (включая OneDrive) можно запустить так:
+   ```powershell
+   $p = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'xfree-client-diag.ps1'; powershell -NoProfile -ExecutionPolicy Bypass -File $p
+   ```
+3. Отправьте полученный файл **`xfree-client-diag.json`** (путь выведется в окне PowerShell) для разбора.
 
 ## Точечная UDP-проба конкретного сервера (опционально)
 
 Если в отчёте `xfree-client-diag.json` появился игровой адрес `ip:port`, можно дополнительно прогнать серию из 30 UDP-пакетов:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\Desktop\xfree-client-diag.ps1" -TargetIp <IP> -TargetPort <PORT>
+$p = Join-Path $env:TEMP 'xfree-client-diag.ps1'; powershell -NoProfile -ExecutionPolicy Bypass -File $p -TargetIp <IP> -TargetPort <PORT>
 ```
 
 Пример:
 ```powershell
-powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\Desktop\xfree-client-diag.ps1" -TargetIp 18.156.228.153 -TargetPort 9016
+$p = Join-Path $env:TEMP 'xfree-client-diag.ps1'; powershell -NoProfile -ExecutionPolicy Bypass -File $p -TargetIp 18.156.228.153 -TargetPort 9016
 ```
 
 ## Параметры
 
 | Параметр | По умолчанию | Назначение |
 | :--- | :--- | :--- |
-| `-OutFile` | `%USERPROFILE%\Desktop\xfree-client-diag.json` | Путь для сохранения JSON-отчёта |
+| `-OutFile` | `<DesktopDirectory>\xfree-client-diag.json` | Путь для сохранения JSON-отчёта (определяется через Windows API, работает с RU/EN и OneDrive; при запрете записи передайте `-OutFile "$env:TEMP\xfree-client-diag.json"`) |
 | `-TargetIp` | пусто | IP игрового сервера для 30-пакетной UDP-пробы |
 | `-TargetPort` | `0` | UDP-порт игрового сервера |
 | `-StunCount` | `5` | Количество STUN-пакетов на каждый сервер |
@@ -55,7 +61,7 @@ powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\Desktop\xfree-client-
 
 ## Приватность
 
-Скрипт не отправляет данные в интернет — всё сохраняется локально в JSON-файл. Из строк `FortniteGame.log` вырезаются пароли, токены авторизации, идентификаторы аккаунта и имя пользователя в локальных путях Windows. Перед публикацией отчёта в открытых источниках всё равно рекомендуется быстро просмотреть поле `logExcerpts`.
+Скрипт не отправляет данные в интернет — всё сохраняется локально в JSON-файл. Из строк `FortniteGame.log` вырезаются пароли, токены авторизации, идентификаторы аккаунта (`AccountId`, `PUID`, `UniqueId: MCP:...`) и имя пользователя в локальных путях Windows. Перед публикацией отчёта в открытых источниках всё равно рекомендуется быстро просмотреть поле `logExcerpts`.
 
 ## Нужен ли полный архив логов?
 
